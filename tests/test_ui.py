@@ -103,6 +103,9 @@ def test_api_list_repositories(client):
         data = resp.json()
         assert data["count"] == 1
         assert data["repositories"][0]["name"] == "Customer-Churn-Prediction"
+        assert "text" in data
+        assert "formatted_text" in data
+        assert "Customer-Churn-Prediction" in data["text"]
 
 
 def test_api_get_repository_details(client):
@@ -132,6 +135,9 @@ def test_api_get_repository_details(client):
         assert data["name"] == "Customer-Churn-Prediction"
         assert data["license_name"] == "MIT"
         assert "xgboost" in data["topics"]
+        assert "text" in data
+        assert "formatted_text" in data
+        assert "Customer-Churn-Prediction" in data["text"]
 
 
 def test_api_get_repository_tree(client):
@@ -159,6 +165,9 @@ def test_api_get_repository_tree(client):
         data = resp.json()
         assert data["total_items"] == 2
         assert data["items"][0]["path"] == "README.md"
+        assert "text" in data
+        assert "formatted_text" in data
+        assert "README.md" in data["text"]
 
 
 def test_api_get_file_contents(client):
@@ -182,6 +191,9 @@ def test_api_get_file_contents(client):
         data = resp.json()
         assert data["path"] == "README.md"
         assert "Customer Churn Model" in data["content"]
+        assert "text" in data
+        assert "formatted_text" in data
+        assert "Customer Churn Model" in data["text"]
 
 
 def test_api_get_file_contents_missing_path(client):
@@ -247,3 +259,7 @@ def test_api_analyze_ml_repository(client):
         assert data["ml_confidence_score"] == 0.92
         assert data["problem_statement"]["status"] == "documented"
         assert data["deployment_approach"]["status"] == "unverified"
+        assert "text" in data
+        assert "formatted_text" in data
+        assert "ML REPOSITORY INTELLIGENCE REPORT" in data["text"]
+        assert "hamna-ali/Customer-Churn-Prediction" in data["text"]

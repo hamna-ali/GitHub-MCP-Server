@@ -26,6 +26,13 @@ from github_mcp.errors import (
     GitHubRateLimitError,
     GitHubTimeoutError,
 )
+from github_mcp.formatters import (
+    format_file_contents_text,
+    format_ml_analysis_text,
+    format_repositories_text,
+    format_repository_details_text,
+    format_repository_tree_text,
+)
 from github_mcp.github_client import GitHubClient
 from github_mcp.ml_analyzer import MLRepositoryAnalyzer
 from github_mcp.server import create_server
@@ -188,16 +195,24 @@ async def api_list_repositories(request: Request) -> Response:
                 per_page=100,
                 max_pages=3,
             )
+            filters_info = {
+                "username": username or "(authenticated user)",
+                "name_filter": name_filter,
+                "language_filter": language_filter,
+            }
+            text_summary = format_repositories_text(
+                repositories=repos,
+                count=len(repos),
+                filters=filters_info,
+            )
             return JSONResponse(
                 {
+                    "text": text_summary,
+                    "formatted_text": text_summary,
                     "count": len(repos),
                     "authenticated": cfg.has_token,
                     "rate_limit": _extract_rate_limit(client),
-                    "filters": {
-                        "username": username or "(authenticated user)",
-                        "name_filter": name_filter,
-                        "language_filter": language_filter,
-                    },
+                    "filters": filters_info,
                     "repositories": [repo.model_dump() for repo in repos],
                 }
             )
@@ -280,6 +295,9 @@ async def api_get_repository_details(request: Request) -> Response:
         async with GitHubClient(config=cfg) as client:
             details = await client.get_repository_details(owner=owner, repo=repo)
             result = details.model_dump()
+            text_summary = format_repository_details_text(details)
+            result["text"] = text_summary
+            result["formatted_text"] = text_summary
             result["_authenticated"] = cfg.has_token
             result["_rate_limit"] = _extract_rate_limit(client)
             return JSONResponse(result)
@@ -365,6 +383,9 @@ async def api_get_repository_tree(request: Request) -> Response:
                 owner=owner, repo=repo, branch=branch, recursive=True
             )
             result = tree.model_dump()
+            tree_text = format_repository_tree_text(tree)
+            result["text"] = tree_text
+            result["formatted_text"] = tree_text
             result["_authenticated"] = cfg.has_token
             result["_rate_limit"] = _extract_rate_limit(client)
             return JSONResponse(result)
@@ -453,6 +474,9 @@ async def api_get_file_contents(request: Request) -> Response:
                 owner=owner, repo=repo, path=path, branch=branch
             )
             result = file_obj.model_dump()
+            file_text = format_file_contents_text(file_obj)
+            result["text"] = file_text
+            result["formatted_text"] = file_text
             result["_authenticated"] = cfg.has_token
             result["_rate_limit"] = _extract_rate_limit(client)
             return JSONResponse(result)
@@ -534,6 +558,9 @@ async def api_analyze_ml_repository(request: Request) -> Response:
             analyzer = MLRepositoryAnalyzer(client=client)
             analysis = await analyzer.analyze(owner=owner, repo=repo, branch=branch)
             result = analysis.model_dump()
+            analysis_text = format_ml_analysis_text(analysis)
+            result["text"] = analysis_text
+            result["formatted_text"] = analysis_text
             result["_authenticated"] = cfg.has_token
             result["_rate_limit"] = _extract_rate_limit(client)
             return JSONResponse(result)

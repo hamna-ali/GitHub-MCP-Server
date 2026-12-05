@@ -17,10 +17,87 @@ from github_mcp.errors import (
     GitHubRateLimitError,
     GitHubTimeoutError,
 )
+from github_mcp.formatters import (
+    format_file_contents_text,
+    format_ml_analysis_text,
+    format_repositories_text,
+    format_repository_details_text,
+    format_repository_tree_text,
+)
 from github_mcp.github_client import GitHubClient
 from github_mcp.ml_analyzer import MLRepositoryAnalyzer
 
 logger = logging.getLogger("github_mcp.server")
+
+
+def _format_error_response(e: Exception, cfg: ServerConfig) -> dict[str, Any]:
+    """Format an error exception into a structured response with readable text."""
+    if isinstance(e, GitHubTimeoutError):
+        err_type = "ConnectTimeout" if e.is_connect_timeout else "ReadTimeout"
+        msg = str(e)
+        return {
+            "text": f"Error ({err_type}): {msg}",
+            "formatted_text": f"Error ({err_type}): {msg}",
+            "error": True,
+            "error_type": err_type,
+            "message": msg,
+            "authenticated": cfg.has_token,
+        }
+    if isinstance(e, GitHubRateLimitError):
+        msg = str(e)
+        return {
+            "text": f"Error (RateLimitExceeded): {msg}",
+            "formatted_text": f"Error (RateLimitExceeded): {msg}",
+            "error": True,
+            "error_type": "RateLimitExceeded",
+            "message": msg,
+            "status_code": e.status_code,
+            "authenticated": cfg.has_token,
+            "is_secondary": e.is_secondary,
+            "reset_time": e.reset_time,
+            "retry_after": e.retry_after,
+        }
+    if isinstance(e, GitHubPermissionError):
+        msg = str(e)
+        return {
+            "text": f"Error (PermissionDenied): {msg}",
+            "formatted_text": f"Error (PermissionDenied): {msg}",
+            "error": True,
+            "error_type": "PermissionDenied",
+            "message": msg,
+            "status_code": 403,
+            "authenticated": cfg.has_token,
+        }
+    if isinstance(e, GitHubAuthError):
+        msg = str(e)
+        return {
+            "text": f"Error (AuthenticationFailed): {msg}",
+            "formatted_text": f"Error (AuthenticationFailed): {msg}",
+            "error": True,
+            "error_type": "AuthenticationFailed",
+            "message": msg,
+            "status_code": e.status_code,
+            "authenticated": cfg.has_token,
+        }
+    if isinstance(e, GitHubError):
+        msg = str(e)
+        return {
+            "text": f"Error: {msg}",
+            "formatted_text": f"Error: {msg}",
+            "error": True,
+            "error_type": type(e).__name__,
+            "message": msg,
+            "status_code": e.status_code,
+            "authenticated": cfg.has_token,
+        }
+    msg = f"Unexpected error: {type(e).__name__} - {e}"
+    return {
+        "text": f"Error: {msg}",
+        "formatted_text": f"Error: {msg}",
+        "error": True,
+        "error_type": type(e).__name__,
+        "message": msg,
+    }
 
 
 def create_server(config: Optional[ServerConfig] = None) -> MCPServer:
@@ -67,67 +144,29 @@ def create_server(config: Optional[ServerConfig] = None) -> MCPServer:
                     per_page=per_page,
                     max_pages=max_pages,
                 )
+                filters_info = {
+                    "name_filter": name_filter,
+                    "language_filter": language_filter,
+                    "username": username
+                    or ("(authenticated user)" if cfg.has_token else "(anonymous)"),
+                }
+                text_summary = format_repositories_text(
+                    repositories=repos,
+                    count=len(repos),
+                    filters=filters_info,
+                )
                 return {
+                    "text": text_summary,
+                    "formatted_text": text_summary,
                     "count": len(repos),
                     "authenticated": cfg.has_token,
                     "rate_limit": client.get_rate_limit_info(),
-                    "filters": {
-                        "name_filter": name_filter,
-                        "language_filter": language_filter,
-                        "username": username
-                        or ("(authenticated user)" if cfg.has_token else "(anonymous)"),
-                    },
+                    "filters": filters_info,
                     "repositories": [repo.model_dump() for repo in repos],
                 }
-        except GitHubTimeoutError as e:
-            return {
-                "error": True,
-                "error_type": "ConnectTimeout" if e.is_connect_timeout else "ReadTimeout",
-                "message": str(e),
-                "authenticated": cfg.has_token,
-            }
-        except GitHubRateLimitError as e:
-            return {
-                "error": True,
-                "error_type": "RateLimitExceeded",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-                "is_secondary": e.is_secondary,
-                "reset_time": e.reset_time,
-                "retry_after": e.retry_after,
-            }
-        except GitHubPermissionError as e:
-            return {
-                "error": True,
-                "error_type": "PermissionDenied",
-                "message": str(e),
-                "status_code": 403,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubAuthError as e:
-            return {
-                "error": True,
-                "error_type": "AuthenticationFailed",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubError as e:
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
         except Exception as e:
-            logger.exception("Unexpected error in list_repositories")
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": f"Unexpected error: {type(e).__name__} - {e}",
-            }
+            logger.exception("Error in list_repositories")
+            return _format_error_response(e, cfg)
 
     @server.tool(
         name="get_repository_details",
@@ -146,59 +185,16 @@ def create_server(config: Optional[ServerConfig] = None) -> MCPServer:
         try:
             async with GitHubClient(config=cfg) as client:
                 details = await client.get_repository_details(owner=owner, repo=repo)
+                text_summary = format_repository_details_text(details)
                 result = details.model_dump()
+                result["text"] = text_summary
+                result["formatted_text"] = text_summary
                 result["_authenticated"] = cfg.has_token
                 result["_rate_limit"] = client.get_rate_limit_info()
                 return result
-        except GitHubTimeoutError as e:
-            return {
-                "error": True,
-                "error_type": "ConnectTimeout" if e.is_connect_timeout else "ReadTimeout",
-                "message": str(e),
-                "authenticated": cfg.has_token,
-            }
-        except GitHubRateLimitError as e:
-            return {
-                "error": True,
-                "error_type": "RateLimitExceeded",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-                "is_secondary": e.is_secondary,
-                "reset_time": e.reset_time,
-                "retry_after": e.retry_after,
-            }
-        except GitHubPermissionError as e:
-            return {
-                "error": True,
-                "error_type": "PermissionDenied",
-                "message": str(e),
-                "status_code": 403,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubAuthError as e:
-            return {
-                "error": True,
-                "error_type": "AuthenticationFailed",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubError as e:
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
         except Exception as e:
-            logger.exception("Unexpected error in get_repository_details")
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": f"Unexpected error: {type(e).__name__} - {e}",
-            }
+            logger.exception("Error in get_repository_details")
+            return _format_error_response(e, cfg)
 
     @server.tool(
         name="get_repository_tree",
@@ -224,59 +220,16 @@ def create_server(config: Optional[ServerConfig] = None) -> MCPServer:
                     branch=branch,
                     recursive=recursive,
                 )
+                tree_text = format_repository_tree_text(tree)
                 result = tree.model_dump()
+                result["text"] = tree_text
+                result["formatted_text"] = tree_text
                 result["_authenticated"] = cfg.has_token
                 result["_rate_limit"] = client.get_rate_limit_info()
                 return result
-        except GitHubTimeoutError as e:
-            return {
-                "error": True,
-                "error_type": "ConnectTimeout" if e.is_connect_timeout else "ReadTimeout",
-                "message": str(e),
-                "authenticated": cfg.has_token,
-            }
-        except GitHubRateLimitError as e:
-            return {
-                "error": True,
-                "error_type": "RateLimitExceeded",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-                "is_secondary": e.is_secondary,
-                "reset_time": e.reset_time,
-                "retry_after": e.retry_after,
-            }
-        except GitHubPermissionError as e:
-            return {
-                "error": True,
-                "error_type": "PermissionDenied",
-                "message": str(e),
-                "status_code": 403,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubAuthError as e:
-            return {
-                "error": True,
-                "error_type": "AuthenticationFailed",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubError as e:
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
         except Exception as e:
-            logger.exception("Unexpected error in get_repository_tree")
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": f"Unexpected error: {type(e).__name__} - {e}",
-            }
+            logger.exception("Error in get_repository_tree")
+            return _format_error_response(e, cfg)
 
     @server.tool(
         name="get_file_contents",
@@ -304,59 +257,16 @@ def create_server(config: Optional[ServerConfig] = None) -> MCPServer:
                     branch=branch,
                     max_size_bytes=max_size_bytes,
                 )
+                file_text = format_file_contents_text(file_obj)
                 result = file_obj.model_dump()
+                result["text"] = file_text
+                result["formatted_text"] = file_text
                 result["_authenticated"] = cfg.has_token
                 result["_rate_limit"] = client.get_rate_limit_info()
                 return result
-        except GitHubTimeoutError as e:
-            return {
-                "error": True,
-                "error_type": "ConnectTimeout" if e.is_connect_timeout else "ReadTimeout",
-                "message": str(e),
-                "authenticated": cfg.has_token,
-            }
-        except GitHubRateLimitError as e:
-            return {
-                "error": True,
-                "error_type": "RateLimitExceeded",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-                "is_secondary": e.is_secondary,
-                "reset_time": e.reset_time,
-                "retry_after": e.retry_after,
-            }
-        except GitHubPermissionError as e:
-            return {
-                "error": True,
-                "error_type": "PermissionDenied",
-                "message": str(e),
-                "status_code": 403,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubAuthError as e:
-            return {
-                "error": True,
-                "error_type": "AuthenticationFailed",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubError as e:
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
         except Exception as e:
-            logger.exception("Unexpected error in get_file_contents")
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": f"Unexpected error: {type(e).__name__} - {e}",
-            }
+            logger.exception("Error in get_file_contents")
+            return _format_error_response(e, cfg)
 
     @server.tool(
         name="analyze_ml_repository",
@@ -379,59 +289,16 @@ def create_server(config: Optional[ServerConfig] = None) -> MCPServer:
             async with GitHubClient(config=cfg) as client:
                 analyzer = MLRepositoryAnalyzer(client=client)
                 analysis = await analyzer.analyze(owner=owner, repo=repo, branch=branch)
+                analysis_text = format_ml_analysis_text(analysis)
                 result = analysis.model_dump()
+                result["text"] = analysis_text
+                result["formatted_text"] = analysis_text
                 result["_authenticated"] = cfg.has_token
                 result["_rate_limit"] = client.get_rate_limit_info()
                 return result
-        except GitHubTimeoutError as e:
-            return {
-                "error": True,
-                "error_type": "ConnectTimeout" if e.is_connect_timeout else "ReadTimeout",
-                "message": str(e),
-                "authenticated": cfg.has_token,
-            }
-        except GitHubRateLimitError as e:
-            return {
-                "error": True,
-                "error_type": "RateLimitExceeded",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-                "is_secondary": e.is_secondary,
-                "reset_time": e.reset_time,
-                "retry_after": e.retry_after,
-            }
-        except GitHubPermissionError as e:
-            return {
-                "error": True,
-                "error_type": "PermissionDenied",
-                "message": str(e),
-                "status_code": 403,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubAuthError as e:
-            return {
-                "error": True,
-                "error_type": "AuthenticationFailed",
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
-        except GitHubError as e:
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": str(e),
-                "status_code": e.status_code,
-                "authenticated": cfg.has_token,
-            }
         except Exception as e:
-            logger.exception("Unexpected error in analyze_ml_repository")
-            return {
-                "error": True,
-                "error_type": type(e).__name__,
-                "message": f"Unexpected error: {type(e).__name__} - {e}",
-            }
+            logger.exception("Error in analyze_ml_repository")
+            return _format_error_response(e, cfg)
 
     return server
 

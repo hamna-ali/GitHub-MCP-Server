@@ -889,6 +889,60 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border-color: #475569;
     }
 
+    /* Line numbered code viewer */
+    .code-lines-container {
+      font-family: var(--font-mono);
+      font-size: 0.825rem;
+      line-height: 1.6;
+    }
+    .code-line {
+      display: flex;
+      min-width: 0;
+    }
+    .code-line:hover {
+      background-color: rgba(255, 255, 255, 0.04);
+    }
+    .line-number {
+      user-select: none;
+      color: var(--text-subtle);
+      padding-right: 1.25rem;
+      text-align: right;
+      min-width: 3.5rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      opacity: 0.7;
+    }
+    .line-content {
+      flex: 1;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    /* View toggles */
+    .view-toggle-btn {
+      background: transparent;
+      border: 1px solid var(--border-default);
+      color: var(--text-muted);
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .view-toggle-btn.active {
+      background-color: var(--accent-primary-subtle);
+      color: var(--accent-primary);
+      border-color: var(--accent-primary);
+    }
+    .view-toggle-btn:hover:not(.active) {
+      background-color: var(--bg-surface-elevated);
+      color: var(--text-main);
+    }
+
     /* Setup Guides */
     .client-guide-card {
       background-color: var(--bg-surface);
@@ -1341,6 +1395,22 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </div>
       </div>
 
+      <!-- Repository view mode bar -->
+      <div id="repo-view-mode-bar" style="display: none; align-items: center; justify-content: space-between; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.5rem;">
+        <span style="font-size: 0.85rem; color: var(--text-muted);" id="repo-count-status">0 repositories found</span>
+        <div style="display: flex; align-items: center; gap: 0.5rem;">
+          <button class="view-toggle-btn active" id="btn-repo-mode-cards" onclick="setRepoDisplayMode('cards')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+            Cards View
+          </button>
+          <button class="view-toggle-btn" id="btn-repo-mode-text" onclick="setRepoDisplayMode('text')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+            Human-Readable List
+          </button>
+          <button class="btn btn-secondary btn-sm" onclick="copyRepoSummaryText()">Copy Summary</button>
+        </div>
+      </div>
+
       <!-- Repositories Grid Container -->
       <div id="repo-list-container">
         <div class="blankslate">
@@ -1378,6 +1448,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
                 GitHub
               </a>
+              <button class="btn btn-secondary" onclick="copyRepoDetailsSummary()" title="Copy Human-Readable Repository Summary">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                Copy Summary
+              </button>
             </div>
           </div>
 
@@ -1433,12 +1507,32 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                   </p>
                 </div>
               </div>
-              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                <span class="status-tag documented">Verified Evidence</span>
-                <span class="status-tag unverified">Unverified Claims Flagged</span>
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                <button class="view-toggle-btn active" id="btn-analysis-mode-cards" onclick="setAnalysisDisplayMode('cards')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                  Visual Cards
+                </button>
+                <button class="view-toggle-btn" id="btn-analysis-mode-text" onclick="setAnalysisDisplayMode('text')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line></svg>
+                  Human-Readable Report
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="copyAnalysisReport()">Copy Report</button>
               </div>
             </div>
 
+            <!-- Formatted Text Report Container (Alternative to Visual Cards) -->
+            <div id="analysis-text-report-container" style="display: none; margin-bottom: 1.5rem;">
+              <div class="code-snippet-box">
+                <button class="copy-btn" onclick="copyAnalysisReport()">Copy Report</button>
+                <div style="font-weight: 600; font-size: 0.8rem; color: var(--accent-primary); margin-bottom: 0.5rem;">
+                  Formatted ML Architecture Audit Report
+                </div>
+                <pre class="code-block" id="analysis-text-content" style="white-space: pre-wrap; line-height: 1.55;"></pre>
+              </div>
+            </div>
+
+            <!-- Visual Cards Container -->
+            <div id="analysis-cards-container">
             <!-- Structured Findings Grid -->
             <div class="analysis-grid">
               <!-- Problem Statement -->
@@ -1575,6 +1669,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               </div>
               <div id="key-files-list" style="display: flex; gap: 0.5rem; flex-wrap: wrap;"></div>
             </div>
+            </div> <!-- end of analysis-cards-container -->
           </div>
         </div>
 
@@ -1589,11 +1684,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 <span id="active-file-path">README.md</span>
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                   <span id="active-file-size" style="font-size: 0.75rem; color: var(--text-subtle);">0 KB</span>
+                  <button class="view-toggle-btn active" id="btn-file-line-numbers" onclick="toggleFileLineNumbers()">Line Numbers</button>
                   <button class="btn btn-secondary btn-sm" onclick="copyCurrentFileContent()">Copy Content</button>
                 </div>
               </div>
               <div class="file-viewer-content">
-                <pre class="code-block" id="active-file-content">Select a file from the repository tree on the left to inspect its contents.</pre>
+                <div id="active-file-content-container">
+                  <pre class="code-block" id="active-file-content">Select a file from the repository tree on the left to inspect its contents.</pre>
+                </div>
               </div>
             </div>
           </div>
@@ -1607,9 +1705,23 @@ HTML_TEMPLATE = """<!DOCTYPE html>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
                 Complete Git Tree Structure
               </h3>
-              <span class="status-pill" id="tree-total-items-badge">0 items</span>
+              <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                <span class="status-pill" id="tree-total-items-badge">0 items</span>
+                <button class="view-toggle-btn active" id="btn-tree-mode-ascii" onclick="setTreeDisplayMode('ascii')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="3" x2="6" y2="15"></line><circle cx="18" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><path d="M18 9a9 9 0 0 1-9 9"></path></svg>
+                  Indented Tree
+                </button>
+                <button class="view-toggle-btn" id="btn-tree-mode-table" onclick="setTreeDisplayMode('table')">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="3" y1="15" x2="21" y2="15"></line><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+                  Table View
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="copyTreeAscii()">Copy ASCII Tree</button>
+              </div>
             </div>
-            <div id="full-tree-container" style="max-height: 480px; overflow-y: auto;"></div>
+            <div id="tree-ascii-container" style="max-height: 480px; overflow-y: auto;">
+              <pre class="code-block" id="tree-ascii-content" style="padding: 1rem; background: var(--bg-base); border-radius: var(--radius-md); font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.45;">Select a repository to view its tree structure.</pre>
+            </div>
+            <div id="full-tree-container" style="max-height: 480px; overflow-y: auto; display: none;"></div>
           </div>
         </div>
 
@@ -1831,6 +1943,11 @@ GITHUB_API_URL=https://api.github.com</pre>
       username: 'hamna-ali',
       repositories: [],
       filteredRepositories: [],
+      reposSummaryText: '',
+      repoDisplayMode: 'cards',
+      treeDisplayMode: 'ascii',
+      analysisDisplayMode: 'cards',
+      showLineNumbers: true,
       selectedRepo: null,
       activeRepoDetails: null,
       activeRepoTree: null,
@@ -1840,6 +1957,126 @@ GITHUB_API_URL=https://api.github.com</pre>
       clientConfigs: null,
       activityLog: []
     };
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function setRepoDisplayMode(mode) {
+      state.repoDisplayMode = mode;
+      document.getElementById('btn-repo-mode-cards')?.classList.toggle('active', mode === 'cards');
+      document.getElementById('btn-repo-mode-text')?.classList.toggle('active', mode === 'text');
+      renderRepositories();
+    }
+
+    function copyRepoSummaryText() {
+      if (state.reposSummaryText) {
+        navigator.clipboard.writeText(state.reposSummaryText).then(() => {
+          showToast('Repository summary copied to clipboard!');
+        });
+      } else {
+        showToast('No summary text available to copy.');
+      }
+    }
+
+    function copyRepoDetailsSummary() {
+      const summaryText = state.activeRepoDetails?.formatted_text || state.activeRepoDetails?.text;
+      if (summaryText) {
+        navigator.clipboard.writeText(summaryText).then(() => {
+          showToast('Repository summary copied to clipboard!');
+        });
+      } else {
+        const repo = state.activeRepoDetails;
+        if (repo) {
+          const lines = [
+            `Repository: ${repo.full_name}`,
+            `Description: ${repo.description || 'None'}`,
+            `Language: ${repo.language || 'Unknown'}`,
+            `Stars: ${repo.stargazers_count} | Forks: ${repo.forks_count}`,
+            `Default Branch: ${repo.default_branch}`,
+            `License: ${repo.license_name || 'None'}`,
+            `URL: ${repo.html_url}`,
+          ];
+          navigator.clipboard.writeText(lines.join('\n')).then(() => {
+            showToast('Repository summary copied to clipboard!');
+          });
+        }
+      }
+    }
+
+    function setTreeDisplayMode(mode) {
+      state.treeDisplayMode = mode;
+      document.getElementById('btn-tree-mode-ascii')?.classList.toggle('active', mode === 'ascii');
+      document.getElementById('btn-tree-mode-table')?.classList.toggle('active', mode === 'table');
+      const asciiContainer = document.getElementById('tree-ascii-container');
+      const tableContainer = document.getElementById('full-tree-container');
+      if (asciiContainer) asciiContainer.style.display = mode === 'ascii' ? 'block' : 'none';
+      if (tableContainer) tableContainer.style.display = mode === 'table' ? 'block' : 'none';
+    }
+
+    function copyTreeAscii() {
+      const asciiEl = document.getElementById('tree-ascii-content');
+      if (asciiEl && asciiEl.innerText) {
+        navigator.clipboard.writeText(asciiEl.innerText).then(() => {
+          showToast('ASCII Directory Tree copied to clipboard!');
+        });
+      }
+    }
+
+    function setAnalysisDisplayMode(mode) {
+      state.analysisDisplayMode = mode;
+      document.getElementById('btn-analysis-mode-cards')?.classList.toggle('active', mode === 'cards');
+      document.getElementById('btn-analysis-mode-text')?.classList.toggle('active', mode === 'text');
+      const cardsBox = document.getElementById('analysis-cards-container');
+      const textBox = document.getElementById('analysis-text-report-container');
+      if (cardsBox) cardsBox.style.display = mode === 'cards' ? 'block' : 'none';
+      if (textBox) textBox.style.display = mode === 'text' ? 'block' : 'none';
+    }
+
+    function copyAnalysisReport() {
+      const textEl = document.getElementById('analysis-text-content');
+      if (textEl && textEl.innerText) {
+        navigator.clipboard.writeText(textEl.innerText).then(() => {
+          showToast('ML Architecture Audit Report copied to clipboard!');
+        });
+      } else if (state.activeAnalysis?.formatted_text) {
+        navigator.clipboard.writeText(state.activeAnalysis.formatted_text).then(() => {
+          showToast('ML Architecture Audit Report copied to clipboard!');
+        });
+      }
+    }
+
+    function toggleFileLineNumbers() {
+      state.showLineNumbers = !state.showLineNumbers;
+      document.getElementById('btn-file-line-numbers')?.classList.toggle('active', state.showLineNumbers);
+      renderActiveFileContent();
+    }
+
+    function renderActiveFileContent() {
+      const container = document.getElementById('active-file-content-container');
+      if (!container) return;
+      if (!state.activeFileContent) {
+        container.innerHTML = '<pre class="code-block" id="active-file-content">Select a file from the repository tree on the left to inspect its contents.</pre>';
+        return;
+      }
+      if (!state.showLineNumbers) {
+        container.innerHTML = `<pre class="code-block" id="active-file-content">${escapeHtml(state.activeFileContent)}</pre>`;
+        return;
+      }
+      const lines = state.activeFileContent.split('\n');
+      const maxDigits = String(lines.length).length;
+      const html = lines.map((line, idx) => {
+        const lineNum = String(idx + 1).padStart(maxDigits, ' ');
+        return `<div class="code-line"><span class="line-number">${lineNum}</span><span class="line-content">${escapeHtml(line)}</span></div>`;
+      }).join('');
+      container.innerHTML = `<div class="code-lines-container">${html}</div>`;
+    }
 
     // Navigation View Switcher
     function switchView(viewName) {
@@ -2125,6 +2362,11 @@ GITHUB_API_URL=https://api.github.com</pre>
 
         state.repositories = data.repositories || [];
         state.filteredRepositories = [...state.repositories];
+        state.reposSummaryText = data.formatted_text || data.text || '';
+        const modeBar = document.getElementById('repo-view-mode-bar');
+        if (modeBar) modeBar.style.display = 'flex';
+        const countStatus = document.getElementById('repo-count-status');
+        if (countStatus) countStatus.innerText = `${state.repositories.length} repositories loaded for ${state.username}`;
         recordActivity('List Repositories', `${state.username} (${state.repositories.length} found)`);
         renderRepositories();
       } catch (err) {
@@ -2162,9 +2404,24 @@ GITHUB_API_URL=https://api.github.com</pre>
         return;
       }
 
+      if (state.repoDisplayMode === 'text') {
+        container.innerHTML = `
+          <div class="code-snippet-box" style="margin-top: 0;">
+            <button class="copy-btn" onclick="copyRepoSummaryText()">Copy Summary</button>
+            <div style="font-weight: 600; font-size: 0.8rem; color: var(--accent-primary); margin-bottom: 0.5rem;">
+              Human-Readable Repository List (${state.filteredRepositories.length} repositories)
+            </div>
+            <pre class="code-block" style="white-space: pre-wrap; line-height: 1.55;">${escapeHtml(state.reposSummaryText || 'No text summary available.')}</pre>
+          </div>
+        `;
+        return;
+      }
+
       container.innerHTML = `
         <div class="repo-grid">
-          ${state.filteredRepositories.map(repo => `
+          ${state.filteredRepositories.map(repo => {
+            const repoUrl = repo.html_url || ('https://github.com/' + repo.owner + '/' + repo.name);
+            return `
             <div class="repo-card ${state.selectedRepo?.name === repo.name ? 'active-repo' : ''}" onclick="selectAndInspectRepo('${repo.owner}', '${repo.name}')">
               <div class="repo-header">
                 <span class="repo-name">
@@ -2174,6 +2431,12 @@ GITHUB_API_URL=https://api.github.com</pre>
                 <span class="repo-visibility">${repo.is_private ? 'Private' : 'Public'}</span>
               </div>
               <p class="repo-description">${repo.description || 'No description provided.'}</p>
+              <div class="repo-url" style="margin: 0.35rem 0;">
+                <a href="${repoUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size: 0.775rem; color: var(--accent-primary); display: inline-flex; align-items: center; gap: 0.25rem; word-break: break-all;">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+                  ${repoUrl}
+                </a>
+              </div>
               <div class="repo-meta">
                 <span class="repo-meta-item"><span class="lang-dot"></span> ${repo.language || 'Unknown'}</span>
                 <span class="repo-meta-item">&star; ${repo.stargazers_count}</span>
@@ -2184,7 +2447,8 @@ GITHUB_API_URL=https://api.github.com</pre>
                 <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); selectAndInspectRepo('${repo.owner}', '${repo.name}')">Inspect &rarr;</button>
               </div>
             </div>
-          `).join('')}
+            `;
+          }).join('')}
         </div>
       `;
     }
@@ -2321,6 +2585,13 @@ GITHUB_API_URL=https://api.github.com</pre>
           keyFilesBox.innerHTML = '<span style="color: var(--text-subtle); font-size: 0.85rem;">No configuration files matched.</span>';
         }
 
+        // Formatted Executive Summary Report
+        const reportContent = document.getElementById('analysis-text-content');
+        if (reportContent) {
+          reportContent.innerText = analysis.formatted_text || analysis.text || '(No report text generated)';
+        }
+        setAnalysisDisplayMode(state.analysisDisplayMode || 'cards');
+
       } catch (err) {
         loading.style.display = 'none';
         console.error('Error analyzing ML repository:', err);
@@ -2351,7 +2622,9 @@ GITHUB_API_URL=https://api.github.com</pre>
     async function loadRepositoryTree(owner, repo) {
       const sidebar = document.getElementById('file-tree-sidebar-list');
       const fullTreeContainer = document.getElementById('full-tree-container');
+      const treeAsciiEl = document.getElementById('tree-ascii-content');
       sidebar.innerHTML = '<div style="padding: 0.5rem; color: var(--text-subtle); font-size: 0.8rem;">Loading repository tree...</div>';
+      if (treeAsciiEl) treeAsciiEl.innerText = 'Generating indented directory tree...';
 
       recordActivity('Fetch Tree', `${owner}/${repo}`);
 
@@ -2363,6 +2636,12 @@ GITHUB_API_URL=https://api.github.com</pre>
 
         const totalItemsBadge = document.getElementById('tree-total-items-badge');
         if (totalItemsBadge) totalItemsBadge.innerText = `${treeData.total_items || 0} items`;
+
+        // Render Indented ASCII Tree view
+        if (treeAsciiEl) {
+          treeAsciiEl.innerText = treeData.formatted_text || treeData.text || '(No indented directory tree available)';
+        }
+        setTreeDisplayMode(state.treeDisplayMode || 'ascii');
 
         if (!treeData.items || treeData.items.length === 0) {
           sidebar.innerHTML = '<div style="padding: 0.5rem; color: var(--text-subtle);">No tree items found.</div>';
@@ -2423,7 +2702,10 @@ GITHUB_API_URL=https://api.github.com</pre>
 
       state.activeFilePath = path;
       document.getElementById('active-file-path').innerText = path;
-      document.getElementById('active-file-content').innerText = `Loading ${path}...`;
+      const contentContainer = document.getElementById('active-file-content-container');
+      if (contentContainer) {
+        contentContainer.innerHTML = `<pre class="code-block" id="active-file-content">Loading ${escapeHtml(path)}...</pre>`;
+      }
 
       // Update sidebar active highlights
       document.querySelectorAll('.file-tree-item').forEach(el => {
@@ -2442,16 +2724,20 @@ GITHUB_API_URL=https://api.github.com</pre>
         if (fileObj._rate_limit) updateRateLimit(fileObj._rate_limit);
 
         if (fileObj.error) {
-          document.getElementById('active-file-content').innerText = `Error: ${fileObj.message}`;
+          if (contentContainer) {
+            contentContainer.innerHTML = `<pre class="code-block" id="active-file-content">Error: ${escapeHtml(fileObj.message)}</pre>`;
+          }
           return;
         }
 
         state.activeFileContent = fileObj.content || '';
-        document.getElementById('active-file-content').innerText = state.activeFileContent;
+        renderActiveFileContent();
         document.getElementById('active-file-size').innerText = `${Math.round(fileObj.size_bytes / 1024)} KB ${fileObj.is_truncated ? '(Truncated)' : ''}`;
 
       } catch (err) {
-        document.getElementById('active-file-content').innerText = `Error loading file: ${err.message}`;
+        if (contentContainer) {
+          contentContainer.innerHTML = `<pre class="code-block" id="active-file-content">Error loading file: ${escapeHtml(err.message)}</pre>`;
+        }
       }
     }
 
