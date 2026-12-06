@@ -78,7 +78,7 @@ Configuration and Validation: Pydantic, Pydantic Settings
 
 Testing and Code Quality: Pytest, Ruff
 
-Target Users
+# Target Users
 
 Developers and AI engineers exploring GitHub repositories
 
