@@ -3,6 +3,7 @@
 # Overview
 
 GitHub MCP Server is an asynchronous Python server that connects MCP-compatible AI assistants to GitHub. It helps users discover, inspect, and analyze machine learning repositories through structured tools.
+**Live Demo and Visuals are available in demo directory**
 
 # Problem Statement
 
